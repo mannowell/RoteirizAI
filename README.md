@@ -1,6 +1,6 @@
 # RoteirizAI
 
-> **SaaS de planejamento de viagens com Inteligencia Artificial.** Cria roteiros personalizados integrando transporte, hospedagem, gastronomia e informacoes praticas.
+> **SaaS de planeamento de viagens com Inteligência Artificial.** Cria roteiros personalizados integrando voos, hospedagem, gastronomia e informações práticas — só com dados reais das APIs, sem modo demo nem dados fictícios.
 
 [![Node.js](https://img.shields.io/badge/Node.js-18+-339933.svg)](https://nodejs.org/)
 [![React](https://img.shields.io/badge/React-19-61DAFB.svg)](https://reactjs.org/)
@@ -10,15 +10,16 @@
 
 ## Funcionalidades
 
-| Feature | Descricao |
-|---------|-----------|
-| **Busca Inteligente** | Planejamento com base em origem, destino, datas e numero de pessoas |
-| **Hospedagem Categorizada** | Sugestoes de baixo, medio e alto custo com analise de pros e contras |
-| **Comparacao de Transporte** | Cruzamento de dados de avioes, trens e onibus via Amadeus API |
-| **Gastronomia & Atracoes** | Recomendacoes geradas por IA com base no destino |
-| **Informacoes Praticas** | Clima local, cotacao de moeda e dicas de viagem |
-| **Roteiro Gerado por IA** | Itinerario dia a dia personalizado via Groq (Llama 3.3 70B) |
-| **Mapa Interativo** | Visualizacao do destino com Leaflet + OpenStreetMap |
+| Funcionalidade | Descrição |
+|---|---|
+| **Busca inteligente** | Planeamento com base em origem, destino, datas de início/fim e número de pessoas |
+| **Hospedagem real** | Ofertas reais de hotéis via Amadeus Hotel Search (preço total e moeda da API) |
+| **Voos reais** | Ofertas reais de voos via Amadeus Flight Offers, para o número de pessoas pedido |
+| **Gastronomia & atrações** | Recomendações geradas por IA com base no destino |
+| **Informações práticas** | Clima, moeda e dicas geradas por IA |
+| **Roteiro gerado por IA** | Itinerário dia a dia via Groq (Llama 3.3 70B) ou OpenAI |
+| **Mapa interativo** | Visualização do destino com Leaflet + OpenStreetMap (geocodificação Nominatim) |
+| **Erros honestos** | Sem chaves de API, a resposta é um erro claro a dizer o que falta — nunca dados inventados |
 
 ---
 
@@ -27,36 +28,35 @@
 ### Frontend
 
 | Tecnologia | Uso |
-|------------|-----|
-| React 19 (Vite 6) | Interface do usuario |
-| Tailwind CSS v4 | Design System |
-| Lucide React | Icones |
-| Framer Motion | Animacoes |
+|---|---|
+| React 19 (Vite 6) | Interface do utilizador |
+| Tailwind CSS v4 | Design system |
+| Lucide React | Ícones |
+| Framer Motion | Animações |
 | Leaflet + React-Leaflet | Mapa interativo |
-| Axios | Integracao com API |
+| Axios | Integração com a API |
 
 ### Backend
 
 | Tecnologia | Uso |
-|------------|-----|
+|---|---|
 | Node.js + Express | API REST |
-| Sequelize ORM | Abstracao do banco de dados |
-| SQLite | Banco de dados local |
-| Groq API (Llama 3.3 70B) | Geracao de roteiros por IA |
-| Amadeus API | Busca de voos e hoteis |
-| Nominatim/OpenStreetMap | Geocodificacao |
+| Groq API (Llama 3.3 70B) ou OpenAI | Geração de roteiros por IA |
+| Amadeus API | Busca de voos e hotéis reais |
+| Nominatim/OpenStreetMap | Geocodificação |
 
 ---
 
-## Instalacao
+## Instalação
 
-### Pre-requisitos
+### Pré-requisitos
+
 - Node.js 18+
 - npm
-- Chave da Groq API (ou OpenAI)
-- Chaves da Amadeus API (opcional)
+- **Chave de IA obrigatória** para gerar roteiros: Groq **ou** OpenAI
+- **Chaves Amadeus** para voos e hotéis reais. Sem elas, o roteiro é gerado na mesma, mas as secções de voos/hotéis vêm a `null` com um aviso explícito em `warnings` — não são mostrados dados fictícios.
 
-### Passo a Passo
+### Passo a passo
 
 ```bash
 # 1. Clone
@@ -65,51 +65,63 @@ cd RoteirizAI
 
 # 2. Backend
 npm install
-cp .env.example .env    # Configure suas chaves de API
-node index.js
+cp .env.example .env    # Configure as suas chaves de API
+npm start               # http://localhost:5000
 
-# 3. Frontend (em outro terminal)
+# 3. Frontend (noutro terminal)
 cd frontend
 npm install
-npm run dev
+npm run dev             # http://localhost:5173
 ```
 
-### Variaveis de Ambiente (.env)
+### Variáveis de ambiente (.env)
 
 ```env
 # Servidor
 PORT=5000
 NODE_ENV=development
+CORS_ORIGIN=http://localhost:5173,http://127.0.0.1:5173
 
-# IA - Groq (obtenha em https://console.groq.com/keys)
-GROQ_API_KEY=gsk_XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
+# IA — Groq (preferido) OU OpenAI; uma das duas é obrigatória
+# Groq: https://console.groq.com/keys
+GROQ_API_KEY=
+# OpenAI (alternativa): https://platform.openai.com/api-keys
+# OPENAI_API_KEY=
 
-# Amadeus Travel API (obtenha em https://developers.amadeus.com/)
-AMADEUS_CLIENT_ID=SEU_AMADEUS_CLIENT_ID
-AMADEUS_CLIENT_SECRET=SUA_AMADEUS_CLIENT_SECRET
+# Amadeus Travel API (https://developers.amadeus.com/)
+AMADEUS_CLIENT_ID=
+AMADEUS_CLIENT_SECRET=
+# AMADEUS_HOSTNAME=production   # omitir = ambiente de teste da Amadeus
 ```
 
-> **Nota:** O frontend conecta automaticamente em `http://localhost:5000`. Se usar outra porta, atualize a URL em `frontend/src/App.jsx`.
+> **Nota:** o frontend liga por omissão a `http://localhost:5000`. Para outra porta/host, defina `VITE_API_URL` em `frontend/.env.local` (ver `frontend/.env.example`).
+
+### Testes
+
+```bash
+npm test   # testes do backend (node --test, sem rede)
+```
 
 ---
 
-## Estrutura do Projeto
+## Estrutura do projeto
 
 ```
 RoteirizAI/
 ├── index.js                    # Ponto de entrada do backend (Express)
-├── config/config.json          # Configuracao do Sequelize (SQLite)
 ├── controllers/
-│   └── travelController.js     # Handler do planejamento de viagem
+│   └── travelController.js     # Validação do pedido + handler do plano
 ├── routes/
-│   └── travelRoutes.js         # Definicao de rotas
+│   └── travelRoutes.js         # Rotas (com rate-limit)
+├── middleware/
+│   └── rateLimit.js            # Rate-limit por IP
 ├── services/
 │   ├── itineraryService.js     # Orquestrador: geocoding + IA + Amadeus
-│   ├── openaiService.js        # Integracao com Groq/OpenAI
-│   └── amadeusService.js       # Busca de voos e hoteis
-├── models/
-│   └── index.js                # Loader de modelos Sequelize
-├── frontend/                   # Aplicacao React (Vite)
+│   ├── openaiService.js        # IA via Groq ou OpenAI (sem fallback fictício)
+│   ├── amadeusService.js       # Voos e hotéis reais via Amadeus
+│   └── errors.js               # Erros tipados da API
+├── tests/                      # Testes automatizados do backend
+├── frontend/                   # Aplicação React (Vite)
 │   ├── src/
 │   │   ├── App.jsx             # Componente principal
 │   │   ├── index.css           # Tailwind + estilos globais
@@ -122,48 +134,68 @@ RoteirizAI/
 
 ---
 
-## API Endpoints
+## API
 
-| Metodo | Endpoint | Descricao |
-|--------|----------|-----------|
-| GET | `/` | Status da API |
+| Método | Endpoint | Descrição |
+|---|---|---|
+| GET | `/` | Estado da API |
 | GET | `/api/health` | Health check |
 | POST | `/api/travel/plan` | Gerar roteiro de viagem |
 
-### Exemplo de requisicao
+### Exemplo de pedido
 
 ```bash
 curl -X POST http://localhost:5000/api/travel/plan \
   -H "Content-Type: application/json" \
   -d '{
-    "origin": "Sao Paulo",
+    "origin": "Lisboa",
     "destination": "Porto",
-    "startDate": "2025-03-15",
-    "endDate": "2025-03-18",
+    "startDate": "2026-03-15",
+    "endDate": "2026-03-18",
     "people": 2
   }'
 ```
 
-### Resposta
+### Resposta (sucesso)
 
 ```json
 {
-  "summary": "Roteiro: Sao Paulo -> Porto",
+  "summary": "Roteiro: Lisboa → Porto",
   "coordinates": { "lat": 41.1579, "lon": -8.6291, "displayName": "..." },
-  "isDemo": false,
-  "accommodations": { "low": {...}, "medium": {...}, "high": {...} },
-  "transports": [...],
+  "accommodations": [
+    { "name": "...", "price": { "total": "250.00", "currency": "EUR" },
+      "checkInDate": "2026-03-15", "checkOutDate": "2026-03-18",
+      "room": "...", "boardType": "ROOM_ONLY" }
+  ],
+  "transports": [
+    { "type": "Avião", "price": { "total": "89.99", "currency": "EUR" },
+      "duration": "1h 5m", "stops": 0, "segments": [ ... ] }
+  ],
   "practicalInfo": { "weather": "...", "currency": "...", "tips": "..." },
   "itinerary": [{ "day": 1, "activity": "..." }],
-  "recommendations": { "restaurants": [...], "attractions": [...] }
+  "recommendations": { "restaurants": ["..."], "attractions": ["..."] },
+  "warnings": []
+}
+```
+
+`accommodations`/`transports` vêm a `null` (com o motivo em `warnings`) quando as chaves Amadeus faltam ou a consulta falha; vêm como lista vazia quando a Amadeus não tem ofertas para a rota/datas.
+
+### Resposta (erro)
+
+Sem chave de IA, o endpoint responde `503` com um erro claro — sem roteiro inventado:
+
+```json
+{
+  "error": "Chave de IA em falta: defina GROQ_API_KEY (ou OPENAI_API_KEY) no ficheiro .env do backend. Sem chave não é gerado nenhum roteiro.",
+  "code": "MISSING_AI_KEY"
 }
 ```
 
 ---
 
-## Licenca
+## Licença
 
-Distribuido sob licenca **ISC**.
+Distribuído sob licença **ISC**.
 
 ---
 
@@ -174,8 +206,8 @@ Distribuido sob licenca **ISC**.
 - [GitHub](https://github.com/mannowell)
 - [LinkedIn](https://linkedin.com/in/wellison-nascimento-79ba6b65/)
 - [Email](mailto:manofama@gmail.com)
-- [Portfolio](https://mannowell.github.io/Portifolio/)
+- [Portfólio](https://mannowell.github.io/)
 
 ---
 
-> **Projeto de portfolio** — Demonstracao de habilidades em desenvolvimento fullstack, integracao com IA, e criacao de SaaS.
+> **Projeto de portfólio** — demonstração de habilidades em desenvolvimento fullstack, integração com IA e criação de SaaS.
