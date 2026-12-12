@@ -1,88 +1,137 @@
+'use strict';
+
 const axios = require('axios');
 const openaiService = require('./openaiService');
-const amadeusService = require('./amadeusService');
+const travelpayoutsService = require('./travelpayoutsService');
+const hotelsService = require('./hotelsService');
+const { AppError } = require('./errors');
 
-// Nominatim (OpenStreetMap) Geocoding
+// Geocodificação Nominatim (OpenStreetMap): API real, sem chave.
 const getCoordinates = async (address) => {
-  try {
-    const response = await axios.get(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(address)}`, {
-      headers: { 'User-Agent': 'RoteirizAI-App' },
-      timeout: 5000
-    });
-    if (response.data && response.data.length > 0) {
-      return {
-        lat: parseFloat(response.data[0].lat),
-        lon: parseFloat(response.data[0].lon),
-        displayName: response.data[0].display_name
-      };
-    }
-    return null;
-  } catch (error) {
-    console.error('Geocoding error:', error.message);
-    return null;
+  const response = await axios.get('https://nominatim.openstreetmap.org/search', {
+    params: { format: 'json', limit: 1, q: address },
+    headers: { 'User-Agent': 'RoteirizAI/1.0 (planeamento de viagens)' },
+    timeout: 5000,
+  });
+  if (Array.isArray(response.data) && response.data.length > 0) {
+    return {
+      lat: parseFloat(response.data[0].lat),
+      lon: parseFloat(response.data[0].lon),
+      displayName: response.data[0].display_name,
+    };
   }
+  return null;
 };
 
-exports.generateFullPlan = async (tripDetails) => {
+// Sem modo demo e sem dados fictícios: cada secção vem da API real
+// correspondente ou fica a null com um aviso explícito em `warnings`.
+const generateFullPlan = async (tripDetails) => {
   const { origin, destination, startDate, endDate, people } = tripDetails;
+  const warnings = [];
 
-  console.log(`Generating plan for ${origin} -> ${destination}...`);
-
-  // 1. Get Coordinates for the map
-  const coords = await getCoordinates(destination);
-
-  // 2. Get AI Itinerary and Practical Info (with internal fallback)
-  const aiData = await openaiService.generateItinerary(tripDetails);
-
-  // 3. Get real IATA codes for Amadeus
-  let originCode, destCode;
-  try {
-    originCode = await amadeusService.getCityCode(origin);
-    destCode = await amadeusService.getCityCode(destination);
-  } catch (e) {
-    console.warn("Amadeus City Lookup failed:", e.message);
+  // Falha rápida e clara se não houver chave de IA (o roteiro é o núcleo).
+  if (!openaiService.isConfigured()) {
+    throw new AppError(
+      'MISSING_AI_KEY',
+      'Chave de IA em falta: defina GROQ_API_KEY (ou OPENAI_API_KEY) no ficheiro .env do backend. Sem chave não é gerado nenhum roteiro.',
+      503
+    );
   }
 
-  // 4. Get Hotel and Flight Offers using correct codes
-  let hotels = null;
-  let flights = null;
-  
-  if (destCode) {
+  let coordinates = null;
+  try {
+    coordinates = await getCoordinates(destination);
+    if (!coordinates) {
+      warnings.push(`Não foi possível localizar "${destination}" no mapa (Nominatim).`);
+    }
+  } catch {
+    warnings.push('Geocodificação (Nominatim) indisponível neste momento; mapa sem localização.');
+  }
+
+  const aiData = await openaiService.generateItinerary(tripDetails);
+
+  // Hospedagem real via SerpApi (Google Hotels). Sem chave, fica a null
+  // com o motivo em warnings — nunca inventada. (A antiga fonte, a
+  // Hotellook da Travelpayouts, foi encerrada a 20/10/2025.)
+  let accommodations = null;
+  let hotelsPriceNote = null;
+  if (!hotelsService.isConfigured()) {
+    warnings.push(hotelsService.MISSING_KEY_WARNING);
+  } else {
     try {
-        hotels = await amadeusService.getHotelOffers(destCode);
-    } catch (e) {
-        console.warn("Amadeus Hotels failed:", e.message);
+      accommodations = await hotelsService.getHotelOffers(destination, {
+        checkInDate: startDate,
+        checkOutDate: endDate,
+        people,
+      });
+      hotelsPriceNote = hotelsService.PRICE_NOTE;
+      if (people > hotelsService.MAX_ADULTS) {
+        warnings.push(
+          `Hospedagem consultada para ${hotelsService.MAX_ADULTS} adultos (limite da consulta Google Hotels via SerpApi); o grupo pedido tem ${people} pessoas — confirme quartos/total no link.`
+        );
+      }
+      if (accommodations.length === 0) {
+        warnings.push(
+          'O Google Hotels (via SerpApi) não devolveu hospedagem com preço para este destino e datas.'
+        );
+      }
+    } catch (error) {
+      warnings.push(error.message);
     }
   }
 
-  if (originCode && destCode) {
+  let transports = null;
+  let flightsPriceNote = null;
+
+  if (!travelpayoutsService.isConfigured()) {
+    warnings.push(
+      'Token Travelpayouts em falta (TRAVELPAYOUTS_TOKEN): voos reais não foram consultados.'
+    );
+  } else {
+    let originCode = null;
+    let destCode = null;
     try {
-        flights = await amadeusService.getFlightOffers(originCode, destCode, startDate);
-    } catch (e) {
-        console.warn("Amadeus Flights failed:", e.message);
+      originCode = await travelpayoutsService.getCityCode(origin);
+      destCode = await travelpayoutsService.getCityCode(destination);
+    } catch (error) {
+      warnings.push(error.message);
+    }
+
+    if (originCode && destCode) {
+      try {
+        transports = await travelpayoutsService.getFlightOffers(
+          originCode,
+          destCode,
+          { departureDate: startDate, returnDate: endDate, people }
+        );
+        flightsPriceNote = travelpayoutsService.PRICE_NOTE;
+        if (transports.length === 0) {
+          warnings.push(
+            'A Travelpayouts/Aviasales não devolveu preços de voos em cache para esta rota e datas (a cache depende de pesquisas recentes de utilizadores).'
+          );
+        }
+      } catch (error) {
+        warnings.push(error.message);
+      }
+    } else {
+      warnings.push(
+        'Sem códigos IATA para origem/destino (autocomplete Travelpayouts); voos não consultados.'
+      );
     }
   }
 
   return {
     summary: `Roteiro: ${origin} → ${destination}`,
-    coordinates: coords,
-    isDemo: aiData.isDemo || false,
-    errorType: aiData.errorType || null,
-    accommodations: (hotels && hotels.length > 0) ? {
-      low: hotels[0] || { name: 'Opção Econômica', price: 'R$ 150', pros: ['Preço'], cons: ['Simples'], rating: 4.0 },
-      medium: hotels[1] || { name: 'Opção Padrão', price: 'R$ 400', pros: ['Conforto'], cons: ['Preço'], rating: 4.3 },
-      high: hotels[2] || { name: 'Opção Premium', price: 'R$ 1000', pros: ['Luxo'], cons: ['Caro'], rating: 4.8 }
-    } : {
-      low: { name: 'Hostel Ribeira', price: 'R$ 180/noite', pros: ['Preço', 'Localização'], cons: ['Simples'], rating: 4.2 },
-      medium: { name: 'Hotel Porto Plaza', price: 'R$ 450/noite', pros: ['Conforto', 'Café'], cons: ['Tradicional'], rating: 4.5 },
-      high: { name: 'Pousada do Porto', price: 'R$ 1.100/noite', pros: ['Luxo', 'Vista'], cons: ['Preço'], rating: 4.9 }
-    },
-    transports: (flights && flights.length > 0) ? flights : [
-      { type: 'Comboio (Alfa Pendular)', cost: '€35', time: '2h 50m', trades: 'Confortável e rápido' },
-      { type: 'Autocarro (Rede Expressos)', cost: '€12', time: '3h 30m', trades: 'Econômico' }
-    ],
+    coordinates,
+    accommodations,
+    hotelsPriceNote,
+    transports,
+    flightsPriceNote,
     practicalInfo: aiData.practicalInfo,
     itinerary: aiData.itinerary,
-    recommendations: aiData.recommendations
+    recommendations: aiData.recommendations,
+    warnings,
   };
 };
+
+module.exports = { generateFullPlan, getCoordinates };

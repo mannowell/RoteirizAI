@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { MapPin, Calendar, Users, Search, Plane, Hotel, Utensils, Info, CheckCircle2, XCircle, Star, ArrowRight, Loader2, Map as MapIcon } from 'lucide-react';
+import { MapPin, Calendar, Users, Search, Plane, Hotel, Utensils, Info, ArrowRight, Loader2, Map as MapIcon } from 'lucide-react';
 // eslint-disable-next-line no-unused-vars
 import { motion, AnimatePresence } from 'framer-motion';
 import axios from 'axios';
@@ -15,16 +15,25 @@ const App = () => {
   });
   const [loading, setLoading] = useState(false);
   const [results, setResults] = useState(null);
+  const [error, setError] = useState(null);
 
   const handleSearch = async (e) => {
     e.preventDefault();
     setLoading(true);
+    setError(null);
     try {
-      const response = await axios.post('http://localhost:5000/api/travel/plan', formData);
+      const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+      const payload = { ...formData };
+      if (!payload.endDate) delete payload.endDate;
+      const response = await axios.post(`${apiUrl}/api/travel/plan`, payload);
       setResults(response.data);
-    } catch (error) {
-      console.error('Error fetching plan:', error);
-      alert('Erro ao carregar o roteiro. Verifique se o servidor está rodando e as chaves de API estão configuradas.');
+    } catch (err) {
+      console.error('Error fetching plan:', err);
+      // Mostra a mensagem honesta do servidor (ex.: chave de IA em falta).
+      setError(
+        err.response?.data?.error ||
+          'Não foi possível contactar o servidor. Verifique se o backend está a correr.'
+      );
     } finally {
       setLoading(false);
     }
@@ -42,11 +51,9 @@ const App = () => {
         <h1 className="text-2xl font-bold tracking-tighter text-transparent bg-clip-text bg-gradient-to-r from-purple-400 to-blue-400">
           RoteirizAI
         </h1>
-        <div className="flex gap-8 text-sm font-medium text-white/60">
-          <a href="#" className="hover:text-white transition-colors">Meus Roteiros</a>
-          <a href="#" className="hover:text-white transition-colors">Como funciona</a>
-          <a href="#" className="px-4 py-2 rounded-full bg-white/10 hover:bg-white/20 transition-all border border-white/10">Entrar</a>
-        </div>
+        <p className="text-sm font-medium text-white/60">
+          Roteiros com IA, voos reais (Travelpayouts/Aviasales) e hotéis reais (Google Hotels via SerpApi)
+        </p>
       </nav>
 
       <main className="relative z-10 max-w-6xl mx-auto px-4 pt-12 pb-24">
@@ -75,7 +82,13 @@ const App = () => {
               transition={{ delay: 0.2 }}
               className="p-8 rounded-3xl glass border border-white/10 shadow-2xl"
             >
-              <form onSubmit={handleSearch} className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-6">
+              {error && (
+                <div className="mb-6 p-4 rounded-2xl bg-red-500/10 border border-red-500/30 text-red-200 text-sm flex items-center gap-3">
+                  <Info className="w-5 h-5 text-red-400 shrink-0" />
+                  <p>{error}</p>
+                </div>
+              )}
+              <form onSubmit={handleSearch} className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-6">
                 <div className="space-y-2">
                   <label className="text-xs font-semibold text-white/40 uppercase tracking-wider ml-1">Origem</label>
                   <div className="relative group">
@@ -116,6 +129,20 @@ const App = () => {
                       value={formData.startDate}
                       onChange={(e) => setFormData({...formData, startDate: e.target.value})}
                       required
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <label className="text-xs font-semibold text-white/40 uppercase tracking-wider ml-1">Data de Fim</label>
+                  <div className="relative group">
+                    <Calendar className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-white/30 group-focus-within:text-teal-400 transition-colors" />
+                    <input
+                      type="date"
+                      min={formData.startDate || undefined}
+                      className="w-full bg-white/5 border border-white/10 rounded-2xl py-4 pl-12 pr-4 focus:outline-none focus:ring-2 focus:ring-teal-500/40 focus:border-teal-500/40 transition-all"
+                      value={formData.endDate}
+                      onChange={(e) => setFormData({...formData, endDate: e.target.value})}
                     />
                   </div>
                 </div>
@@ -171,20 +198,20 @@ const App = () => {
                   <h2 className="text-4xl font-bold">{results.summary}</h2>
                 </div>
                 <div className="flex gap-4">
-                  <button className="px-6 py-3 rounded-xl bg-white/5 border border-white/10 hover:bg-white/10 transition-all">Salvar PDF</button>
-                  <button className="px-6 py-3 rounded-xl bg-purple-600 hover:bg-purple-500 transition-all font-bold">Ajustar Manualmente</button>
+                  <button onClick={() => window.print()} className="px-6 py-3 rounded-xl bg-white/5 border border-white/10 hover:bg-white/10 transition-all">Imprimir / PDF</button>
+                  <button onClick={() => setResults(null)} className="px-6 py-3 rounded-xl bg-purple-600 hover:bg-purple-500 transition-all font-bold">Ajustar busca</button>
                 </div>
               </div>
 
-              {/* API Status Notice */}
-              {results.isDemo && (
-                <div className="p-4 rounded-2xl bg-yellow-500/10 border border-yellow-500/20 text-yellow-200/80 text-sm flex items-center gap-3">
-                  <Info className="w-5 h-5 text-yellow-500" />
-                  <p>
-                    {results.errorType === 'QUOTA_EXCEEDED' 
-                      ? "Aviso: Sua chave de Inteligência Artificial atingiu o limite ou é inválida. Exibindo roteiro sugerido (Modo Demo)." 
-                      : "Nota: Alguns serviços externos estão temporariamente indisponíveis. Exibindo dados de simulação."}
-                  </p>
+              {/* Avisos honestos do servidor (ex.: secções não consultadas) */}
+              {Array.isArray(results.warnings) && results.warnings.length > 0 && (
+                <div className="p-4 rounded-2xl bg-yellow-500/10 border border-yellow-500/20 text-yellow-200/80 text-sm flex items-start gap-3">
+                  <Info className="w-5 h-5 text-yellow-500 shrink-0" />
+                  <ul className="space-y-1">
+                    {results.warnings.map((warning, i) => (
+                      <li key={i}>{warning}</li>
+                    ))}
+                  </ul>
                 </div>
               )}
 
@@ -202,77 +229,132 @@ const App = () => {
                     <MapComponent coords={results.coordinates} destination={formData.destination} />
                   </div>
 
-                  {/* Hospedagem */}
+                  {/* Hospedagem real: Google Hotels via SerpApi */}
                   <div className="p-8 rounded-3xl glass border border-white/10">
                     <div className="flex items-center gap-2 mb-6 text-purple-400">
                       <Hotel className="w-6 h-6" />
-                      <h3 className="text-xl font-bold">Opções de Hospedagem</h3>
+                      <h3 className="text-xl font-bold">Hospedagem (Google Hotels via SerpApi)</h3>
                     </div>
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                      {results.accommodations && Object.entries(results.accommodations).map(([key, hotel]) => (
-                        <div key={key} className="p-4 rounded-2xl bg-white/5 border border-white/10 hover:border-purple-500/50 transition-all">
-                          <div className="flex justify-between items-start mb-2">
-                            <span className={`text-[10px] uppercase font-bold px-2 py-1 rounded-md ${key === 'low' ? 'bg-green-500/20 text-green-400' : key === 'medium' ? 'bg-blue-500/20 text-blue-400' : 'bg-purple-500/20 text-purple-400'}`}>
-                              {key === 'low' ? 'Econômico' : key === 'medium' ? 'Padrão' : 'Premium'}
-                            </span>
-                            <div className="flex items-center gap-1 text-xs text-yellow-400">
-                              <Star className="w-3 h-3 fill-current" />
-                              {hotel.rating}
+                    {results.hotelsPriceNote && (
+                      <p className="text-xs text-white/50 mb-4">{results.hotelsPriceNote}</p>
+                    )}
+                    {Array.isArray(results.accommodations) && results.accommodations.length > 0 ? (
+                      <div className="space-y-4">
+                        {results.accommodations.map((h, i) => (
+                          <div key={i} className="flex items-center justify-between gap-4 p-4 rounded-2xl bg-white/5 border border-white/10">
+                            <div className="flex items-center gap-4 min-w-0">
+                              {h.image ? (
+                                <img src={h.image} alt="" className="w-16 h-16 rounded-xl object-cover shrink-0" loading="lazy" />
+                              ) : (
+                                <div className="w-16 h-16 rounded-xl bg-white/5 flex items-center justify-center shrink-0">
+                                  <Hotel className="w-6 h-6" />
+                                </div>
+                              )}
+                              <div className="min-w-0">
+                                <h4 className="font-bold truncate">{h.name}</h4>
+                                <p className="text-xs text-white/40">
+                                  {h.hotelClass ? `${h.hotelClass} estrelas` : ''}
+                                  {h.rating ? `${h.hotelClass ? ' · ' : ''}Avaliação ${h.rating}` : ''}
+                                  {h.reviews ? ` (${h.reviews} comentários)` : ''}
+                                </p>
+                                {Array.isArray(h.amenities) && h.amenities.length > 0 && (
+                                  <p className="text-xs text-white/40 truncate">{h.amenities.join(' · ')}</p>
+                                )}
+                              </div>
+                            </div>
+                            <div className="text-right shrink-0">
+                              {h.totalPrice && (
+                                <p className="font-bold">{h.totalPrice.amount} {h.totalPrice.currency}</p>
+                              )}
+                              <p className="text-xs text-white/40">
+                                {h.totalPrice && h.nights ? `total ${h.nights} noite(s)` : ''}
+                                {h.pricePerNight ? `${h.totalPrice ? ' · ' : ''}${h.pricePerNight.amount} ${h.pricePerNight.currency}/noite` : ''}
+                              </p>
+                              {h.link && (
+                                <a
+                                  href={h.link}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="inline-block mt-2 px-3 py-1.5 rounded-lg bg-purple-600/80 hover:bg-purple-500 text-xs font-bold transition-all"
+                                >
+                                  Ver no Google Hotels
+                                </a>
+                              )}
                             </div>
                           </div>
-                          <h4 className="font-bold mb-1">{hotel.name}</h4>
-                          <p className="text-lg font-black text-white/90 mb-4">{hotel.price}</p>
-                          
-                          <div className="space-y-2 mb-4">
-                            {hotel.pros.map((pro, i) => (
-                              <div key={i} className="flex items-center gap-2 text-[11px] text-white/60">
-                                <CheckCircle2 className="w-3 h-3 text-green-400" />
-                                {pro}
-                              </div>
-                            ))}
-                            {hotel.cons.map((con, i) => (
-                              <div key={i} className="flex items-center gap-2 text-[11px] text-white/40">
-                                <XCircle className="w-3 h-3 text-red-400/50" />
-                                {con}
-                              </div>
-                            ))}
-                          </div>
-                          <button 
-                            onClick={() => window.open(`https://www.google.com/search?q=${encodeURIComponent(hotel.name)}+Hotel+${encodeURIComponent(formData.destination)}`, '_blank')}
-                            className="w-full py-2 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold transition-all"
-                          >
-                            Ver no Amadeus / Buscar
-                          </button>
-                        </div>
-                      ))}
-                    </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-sm text-white/50">
+                        {Array.isArray(results.accommodations)
+                          ? 'O Google Hotels (via SerpApi) não devolveu hospedagem com preço para este destino e datas.'
+                          : 'Hospedagem não consultada. Veja os avisos acima.'}
+                      </p>
+                    )}
                   </div>
 
-                  {/* Transporte */}
+                  {/* Voos: preços reais de cache Travelpayouts/Aviasales */}
                   <div className="p-8 rounded-3xl glass border border-white/10">
                     <div className="flex items-center gap-2 mb-6 text-blue-400">
                       <Plane className="w-6 h-6" />
-                      <h3 className="text-xl font-bold">Modais de Transporte</h3>
+                      <h3 className="text-xl font-bold">Voos (Travelpayouts/Aviasales)</h3>
                     </div>
-                    <div className="space-y-4">
-                      {results.transports.map((t, i) => (
-                        <div key={i} className="flex items-center justify-between p-4 rounded-2xl bg-white/5 border border-white/10">
-                          <div className="flex items-center gap-4">
-                            <div className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center">
-                              {t.type === 'Avião' ? <Plane className="w-5 h-5" /> : <ArrowRight className="w-5 h-5" />}
+                    {results.flightsPriceNote && (
+                      <p className="text-xs text-white/50 mb-4">{results.flightsPriceNote}</p>
+                    )}
+                    {Array.isArray(results.transports) && results.transports.length > 0 ? (
+                      <div className="space-y-4">
+                        {results.transports.map((t, i) => (
+                          <div key={i} className="flex items-center justify-between gap-4 p-4 rounded-2xl bg-white/5 border border-white/10">
+                            <div className="flex items-center gap-4">
+                              <div className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center shrink-0">
+                                <Plane className="w-5 h-5" />
+                              </div>
+                              <div>
+                                <h4 className="font-bold">
+                                  {t.originAirport || t.origin} → {t.destinationAirport || t.destination}
+                                </h4>
+                                <p className="text-xs text-white/40">
+                                  {t.stops === 0 ? 'Direto' : t.stops != null ? `${t.stops} escala(s)` : ''}
+                                  {t.airline ? ` · ${t.airline} ${t.flightNumber || ''}` : ''}
+                                  {t.duration ? ` · ${t.duration} de viagem` : ''}
+                                </p>
+                                <p className="text-xs text-white/40">
+                                  {t.departureAt ? `Ida: ${t.departureAt.slice(0, 16).replace('T', ' ')}` : ''}
+                                  {t.returnAt ? ` · Volta: ${t.returnAt.slice(0, 16).replace('T', ' ')}` : ''}
+                                </p>
+                                {(t.foundAt || t.expiresAt) && (
+                                  <p className="text-[11px] text-white/30">
+                                    {t.foundAt ? `Preço encontrado em ${t.foundAt.slice(0, 16).replace('T', ' ')}` : ''}
+                                    {t.expiresAt ? ` · expira aprox. ${t.expiresAt.slice(0, 16).replace('T', ' ')}` : ''}
+                                  </p>
+                                )}
+                              </div>
                             </div>
-                            <div>
-                              <h4 className="font-bold">{t.type}</h4>
-                              <p className="text-xs text-white/40">{t.trades}</p>
+                            <div className="text-right shrink-0">
+                              <p className="font-bold">{t.price?.total} {t.price?.currency || ''}</p>
+                              <p className="text-xs text-white/40">por adulto, económica</p>
+                              {t.bookingLink && (
+                                <a
+                                  href={t.bookingLink}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="inline-block mt-2 px-3 py-1.5 rounded-lg bg-blue-600/80 hover:bg-blue-500 text-xs font-bold transition-all"
+                                >
+                                  Ver total e reservar
+                                </a>
+                              )}
                             </div>
                           </div>
-                          <div className="text-right">
-                            <p className="font-bold">{t.cost}</p>
-                            <p className="text-xs text-white/40">{t.time} de viagem</p>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-sm text-white/50">
+                        {Array.isArray(results.transports)
+                          ? 'A Travelpayouts/Aviasales não devolveu preços de voos em cache para esta rota e datas.'
+                          : 'Voos não consultados. Veja os avisos acima.'}
+                      </p>
+                    )}
                   </div>
                 </div>
 
@@ -287,14 +369,14 @@ const App = () => {
                     <div className="space-y-4 text-sm">
                       <div className="flex justify-between border-b border-white/5 pb-2">
                         <span className="text-white/40">Clima Médio</span>
-                        <span>{results.practicalInfo.weather}</span>
+                        <span>{results.practicalInfo?.weather || '—'}</span>
                       </div>
                       <div className="flex justify-between border-b border-white/5 pb-2">
                         <span className="text-white/40">Cotação Moeda</span>
-                        <span>{results.practicalInfo.currency}</span>
+                        <span>{results.practicalInfo?.currency || '—'}</span>
                       </div>
                       <p className="text-xs text-white/60 leading-relaxed italic mt-2">
-                        "{results.practicalInfo.tips}"
+                        "{results.practicalInfo?.tips || 'Sem dicas adicionais.'}"
                       </p>
                     </div>
                   </div>
@@ -309,7 +391,7 @@ const App = () => {
                       <div>
                         <h4 className="text-[10px] uppercase font-bold text-white/40 mb-2">Gastronomia</h4>
                         <ul className="space-y-1">
-                          {results.recommendations?.restaurants.map((r, i) => (
+                          {(results.recommendations?.restaurants || []).map((r, i) => (
                             <li key={i} className="flex items-center gap-2">
                               <div className="w-1 h-1 rounded-full bg-teal-400" />
                               {r}
@@ -320,7 +402,7 @@ const App = () => {
                       <div>
                         <h4 className="text-[10px] uppercase font-bold text-white/40 mb-2">Atrações</h4>
                         <ul className="space-y-1">
-                          {results.recommendations?.attractions.map((a, i) => (
+                          {(results.recommendations?.attractions || []).map((a, i) => (
                             <li key={i} className="flex items-center gap-2">
                               <div className="w-1 h-1 rounded-full bg-blue-400" />
                               {a}
@@ -335,7 +417,7 @@ const App = () => {
                   <div className="p-6 rounded-3xl glass border border-white/10">
                     <h3 className="font-bold mb-4">Roteiro Sugerido</h3>
                     <div className="space-y-6 relative before:absolute before:left-[11px] before:top-2 before:bottom-2 before:w-[2px] before:bg-white/10">
-                      {results.itinerary.map((day, i) => (
+                      {(results.itinerary || []).map((day, i) => (
                         <div key={i} className="relative pl-8">
                           <div className="absolute left-0 top-1 w-6 h-6 rounded-full bg-[#0f172a] border-2 border-purple-500 flex items-center justify-center text-[10px] font-bold">
                             {day.day}
