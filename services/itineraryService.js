@@ -2,7 +2,7 @@
 
 const axios = require('axios');
 const openaiService = require('./openaiService');
-const amadeusService = require('./amadeusService');
+const travelpayoutsService = require('./travelpayoutsService');
 const { AppError } = require('./errors');
 
 // Geocodificação Nominatim (OpenStreetMap): API real, sem chave.
@@ -49,56 +49,49 @@ const generateFullPlan = async (tripDetails) => {
 
   const aiData = await openaiService.generateItinerary(tripDetails);
 
-  let accommodations = null;
-  let transports = null;
+  // Hospedagem: sem fonte real disponível (a API de hotéis da
+  // Travelpayouts, Hotellook, foi encerrada a 20/10/2025) — fica a null
+  // com o motivo em warnings, nunca inventada.
+  const accommodations = null;
+  warnings.push(travelpayoutsService.HOTELS_WARNING);
 
-  if (!amadeusService.isConfigured()) {
+  let transports = null;
+  let flightsPriceNote = null;
+
+  if (!travelpayoutsService.isConfigured()) {
     warnings.push(
-      'Chaves Amadeus em falta (AMADEUS_CLIENT_ID/AMADEUS_CLIENT_SECRET): voos e hotéis reais não foram consultados.'
+      'Token Travelpayouts em falta (TRAVELPAYOUTS_TOKEN): voos reais não foram consultados.'
     );
   } else {
     let originCode = null;
     let destCode = null;
     try {
-      originCode = await amadeusService.getCityCode(origin);
-      destCode = await amadeusService.getCityCode(destination);
+      originCode = await travelpayoutsService.getCityCode(origin);
+      destCode = await travelpayoutsService.getCityCode(destination);
     } catch (error) {
       warnings.push(error.message);
     }
 
-    if (destCode) {
-      try {
-        accommodations = await amadeusService.getHotelOffers(destCode, {
-          checkInDate: startDate,
-          checkOutDate: endDate,
-          adults: people,
-        });
-        if (accommodations.length === 0) {
-          warnings.push('A Amadeus não devolveu ofertas de hotéis para este destino e datas.');
-        }
-      } catch (error) {
-        warnings.push(error.message);
-      }
-    } else if (amadeusService.isConfigured()) {
-      warnings.push(`A Amadeus não encontrou código de cidade para "${destination}"; hotéis não consultados.`);
-    }
-
     if (originCode && destCode) {
       try {
-        transports = await amadeusService.getFlightOffers(
+        transports = await travelpayoutsService.getFlightOffers(
           originCode,
           destCode,
-          startDate,
-          people
+          { departureDate: startDate, returnDate: endDate, people }
         );
+        flightsPriceNote = travelpayoutsService.PRICE_NOTE;
         if (transports.length === 0) {
-          warnings.push('A Amadeus não devolveu ofertas de voos para esta rota e data.');
+          warnings.push(
+            'A Travelpayouts/Aviasales não devolveu preços de voos em cache para esta rota e datas (a cache depende de pesquisas recentes de utilizadores).'
+          );
         }
       } catch (error) {
         warnings.push(error.message);
       }
-    } else if (amadeusService.isConfigured()) {
-      warnings.push('Sem códigos de cidade Amadeus para origem/destino; voos não consultados.');
+    } else {
+      warnings.push(
+        'Sem códigos IATA para origem/destino (autocomplete Travelpayouts); voos não consultados.'
+      );
     }
   }
 
@@ -107,6 +100,7 @@ const generateFullPlan = async (tripDetails) => {
     coordinates,
     accommodations,
     transports,
+    flightsPriceNote,
     practicalInfo: aiData.practicalInfo,
     itinerary: aiData.itinerary,
     recommendations: aiData.recommendations,

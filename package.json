@@ -1,14 +1,13 @@
 {
   "author": "Wellison Oliveira",
   "dependencies": {
-    "amadeus": "^11.0.0",
     "axios": "^1.13.6",
     "cors": "^2.8.6",
     "dotenv": "^17.3.1",
     "express": "^4.18.2",
     "openai": "^6.27.0"
   },
-  "description": "Backend do RoteirizAI: roteiros de viagem com IA (Groq/OpenAI), voos e hotéis reais via Amadeus e geocodificação Nominatim. Sem modo demo nem dados fictícios.",
+  "description": "Backend do RoteirizAI: roteiros de viagem com IA (Groq/OpenAI), voos reais via Travelpayouts/Aviasales e geocodificação Nominatim. Sem modo demo nem dados fictícios.",
   "devDependencies": {
     "concurrently": "^9.2.1"
   },

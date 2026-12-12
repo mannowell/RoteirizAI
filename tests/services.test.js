@@ -3,13 +3,13 @@
 const { test, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const openaiService = require('../services/openaiService');
-const amadeusService = require('../services/amadeusService');
+const travelpayoutsService = require('../services/travelpayoutsService');
 
 const KEY_VARS = [
   'GROQ_API_KEY',
   'OPENAI_API_KEY',
-  'AMADEUS_CLIENT_ID',
-  'AMADEUS_CLIENT_SECRET',
+  'TRAVELPAYOUTS_TOKEN',
+  'TRAVELPAYOUTS_MARKER',
 ];
 
 beforeEach(() => {
@@ -31,12 +31,11 @@ test('sem chave de IA: isConfigured é falso e generateItinerary falha com erro 
   );
 });
 
-test('placeholders do .env.example contam como chave em falta', () => {
-  process.env.GROQ_API_KEY = 'gsk_XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX';
-  process.env.AMADEUS_CLIENT_ID = 'SEU_AMADEUS_CLIENT_ID_AQUI';
-  process.env.AMADEUS_CLIENT_SECRET = 'SUA_AMADEUS_CLIENT_SECRET_AQUI';
+test('placeholders do .env.example contam como chave/token em falta', () => {
+  process.env.GROQ_API_KEY = 'gsk_' + 'X'.repeat(48);
+  process.env.TRAVELPAYOUTS_TOKEN = 'SEU_TRAVELPAYOUTS_TOKEN_AQUI';
   assert.equal(openaiService.isConfigured(), false);
-  assert.equal(amadeusService.isConfigured(), false);
+  assert.equal(travelpayoutsService.isConfigured(), false);
 });
 
 test('configuração de IA: Groq tem prioridade, OpenAI usa endpoint oficial', () => {
@@ -52,77 +51,100 @@ test('configuração de IA: Groq tem prioridade, OpenAI usa endpoint oficial', (
   assert.equal(config.model, 'llama-3.3-70b-versatile');
 });
 
-test('sem chaves Amadeus: funções falham com MISSING_AMADEUS_KEYS', async () => {
-  assert.equal(amadeusService.isConfigured(), false);
+test('sem token Travelpayouts: getFlightOffers falha com MISSING_TRAVELPAYOUTS_TOKEN', async () => {
+  assert.equal(travelpayoutsService.isConfigured(), false);
   await assert.rejects(
-    () => amadeusService.getCityCode('Porto'),
-    (error) => error.code === 'MISSING_AMADEUS_KEYS'
-  );
-  await assert.rejects(
-    () => amadeusService.getFlightOffers('LIS', 'OPO', '2026-03-15', 2),
-    (error) => error.code === 'MISSING_AMADEUS_KEYS'
+    () =>
+      travelpayoutsService.getFlightOffers('LIS', 'OPO', {
+        departureDate: '2026-03-15',
+        returnDate: '2026-03-18',
+        people: 2,
+      }),
+    (error) => error.code === 'MISSING_TRAVELPAYOUTS_TOKEN' && error.status === 503
   );
 });
 
-test('mapHotelOffers usa só dados reais da oferta, sem rating inventado', () => {
+test('getCityCode aceita código IATA direto, sem rede', async () => {
+  assert.equal(await travelpayoutsService.getCityCode('opo'), 'OPO');
+  assert.equal(await travelpayoutsService.getCityCode(' LIS '), 'LIS');
+});
+
+test('mapFlightOffers expõe só dados reais da cache, com frescura e link de reserva', () => {
   const data = [
     {
-      hotel: { name: 'Hotel B', hotelId: 'HB' },
-      offers: [
-        {
-          price: { total: '300.00', currency: 'EUR' },
-          checkInDate: '2026-03-15',
-          checkOutDate: '2026-03-18',
-          room: { description: { text: 'Quarto duplo' } },
-          boardType: 'ROOM_ONLY',
-        },
-        { price: { total: '250.00', currency: 'EUR' } },
-      ],
+      origin: 'LIS',
+      destination: 'OPO',
+      origin_airport: 'LIS',
+      destination_airport: 'OPO',
+      price: 42,
+      airline: 'TP',
+      flight_number: '1924',
+      departure_at: '2026-03-15T08:00:00+00:00',
+      return_at: '2026-03-18T19:30:00+00:00',
+      transfers: 0,
+      return_transfers: 1,
+      duration: 130,
+      duration_to: 65,
+      duration_back: 65,
+      link: '/search/LIS1503OPO18031?t=abc',
+      currency: 'eur',
+      found_at: '2026-03-10T12:00:00+00:00',
+      expires_at: '2026-03-12T12:00:00+00:00',
     },
     {
-      hotel: { name: 'Hotel A', hotelId: 'HA' },
-      offers: [{ price: { total: '120.00', currency: 'EUR' } }],
+      origin: 'LIS',
+      destination: 'OPO',
+      price: 35,
+      airline: 'FR',
+      flight_number: '2086',
+      departure_at: '2026-03-15T21:40:00+00:00',
+      transfers: 0,
+      duration_to: 70,
+      link: '/search/LIS1503OPO1',
     },
-    { hotel: { name: 'Sem ofertas', hotelId: 'HS' }, offers: [] },
+    { origin: 'LIS', destination: 'OPO', price: 'sem-preço' },
   ];
-  const result = amadeusService.mapHotelOffers(data);
-  assert.equal(result.length, 2);
-  assert.equal(result[0].name, 'Hotel A'); // ordenado por preço real
-  assert.equal(result[1].price.total, '250.00'); // oferta mais barata do hotel
-  assert.equal(result[1].price.currency, 'EUR');
-  assert.equal('rating' in result[0], false);
-  assert.equal('pros' in result[0], false);
+  const flights = travelpayoutsService.mapFlightOffers(data, { people: 2 });
+  assert.equal(flights.length, 2); // registo sem preço válido é descartado
+  assert.equal(flights[0].price.total, 35); // ordenado por preço real
+  assert.equal(flights[0].price.currency, 'EUR');
+  assert.equal(flights[0].price.perAdult, true);
+  assert.equal(flights[0].price.cabin, 'economy');
+  assert.equal(flights[0].foundAt, null); // API não forneceu: não inventado
+  assert.equal(flights[0].expiresAt, null);
+  assert.equal(flights[1].airline, 'TP');
+  assert.equal(flights[1].flightNumber, '1924');
+  assert.equal(flights[1].stops, 0);
+  assert.equal(flights[1].returnStops, 1);
+  assert.equal(flights[1].duration, '1h 5m');
+  assert.equal(flights[1].foundAt, '2026-03-10T12:00:00+00:00');
+  assert.equal(flights[1].expiresAt, '2026-03-12T12:00:00+00:00');
+  assert.match(flights[1].priceNote, /cache/);
+  assert.match(flights[1].priceNote, /por adulto/);
+  assert.equal('rating' in flights[0], false);
+  // Link de reserva absoluto, com adultos = pessoas pedidas (2).
+  assert.match(flights[1].bookingLink, /^https:\/\/www\.aviasales\.com\/search\/LIS1503OPO18032\?/);
+  assert.match(flights[0].bookingLink, /\/search\/LIS1503OPO2$/);
 });
 
-test('mapFlightOffers expõe preço, duração e segmentos reais', () => {
-  const data = [
-    {
-      price: { total: '89.99', currency: 'EUR' },
-      itineraries: [
-        {
-          duration: 'PT1H5M',
-          segments: [
-            {
-              departure: { iataCode: 'LIS', at: '2026-03-15T08:00:00' },
-              arrival: { iataCode: 'OPO', at: '2026-03-15T09:05:00' },
-              carrierCode: 'TP',
-              number: '1924',
-            },
-          ],
-        },
-      ],
-    },
-  ];
-  const [flight] = amadeusService.mapFlightOffers(data);
-  assert.equal(flight.price.total, '89.99');
-  assert.equal(flight.duration, '1h 5m');
-  assert.equal(flight.stops, 0);
-  assert.equal(flight.segments[0].from, 'LIS');
-  assert.equal(flight.segments[0].carrier, 'TP');
+test('buildBookingLink junta marker de afiliado quando configurado', () => {
+  process.env.TRAVELPAYOUTS_MARKER = '123456';
+  const link = travelpayoutsService.buildBookingLink('/search/LIS1503OPO18031', 3);
+  assert.match(link, /\/search\/LIS1503OPO18033\?marker=123456$/);
+  assert.equal(travelpayoutsService.buildBookingLink(null, 2), null);
+  assert.equal(travelpayoutsService.buildBookingLink('', 2), null);
 });
 
-test('formatDuration converte durações ISO 8601 da Amadeus', () => {
-  assert.equal(amadeusService.formatDuration('PT2H50M'), '2h 50m');
-  assert.equal(amadeusService.formatDuration('PT45M'), '45m');
-  assert.equal(amadeusService.formatDuration('PT1H'), '1h');
+test('formatDurationMinutes converte minutos da Travelpayouts', () => {
+  assert.equal(travelpayoutsService.formatDurationMinutes(80), '1h 20m');
+  assert.equal(travelpayoutsService.formatDurationMinutes(45), '45m');
+  assert.equal(travelpayoutsService.formatDurationMinutes(60), '1h');
+  assert.equal(travelpayoutsService.formatDurationMinutes(0), null);
+  assert.equal(travelpayoutsService.formatDurationMinutes(undefined), null);
+});
+
+test('aviso de hotéis explica o encerramento da Hotellook, sem inventar fonte', () => {
+  assert.match(travelpayoutsService.HOTELS_WARNING, /Hotellook/);
+  assert.match(travelpayoutsService.HOTELS_WARNING, /20\/10\/2025/);
+  assert.match(travelpayoutsService.PRICE_NOTE, /48h/);
 });

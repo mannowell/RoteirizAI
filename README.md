@@ -13,8 +13,8 @@
 | Funcionalidade | Descrição |
 |---|---|
 | **Busca inteligente** | Planeamento com base em origem, destino, datas de início/fim e número de pessoas |
-| **Hospedagem real** | Ofertas reais de hotéis via Amadeus Hotel Search (preço total e moeda da API) |
-| **Voos reais** | Ofertas reais de voos via Amadeus Flight Offers, para o número de pessoas pedido |
+| **Hospedagem** | Sem fonte real de momento (API Hotellook encerrada a 20/10/2025): secção a `null` com aviso honesto, nunca hotéis inventados |
+| **Voos reais** | Preços reais de voos via Travelpayouts/Aviasales (cache de pesquisas recentes, últimas 48h), por adulto em económica, com link de reserva para confirmar o total |
 | **Gastronomia & atrações** | Recomendações geradas por IA com base no destino |
 | **Informações práticas** | Clima, moeda e dicas geradas por IA |
 | **Roteiro gerado por IA** | Itinerário dia a dia via Groq (Llama 3.3 70B) ou OpenAI |
@@ -42,7 +42,7 @@
 |---|---|
 | Node.js + Express | API REST |
 | Groq API (Llama 3.3 70B) ou OpenAI | Geração de roteiros por IA |
-| Amadeus API | Busca de voos e hotéis reais |
+| Travelpayouts Data API (Aviasales) | Preços reais de voos (cache) + link de reserva |
 | Nominatim/OpenStreetMap | Geocodificação |
 
 ---
@@ -54,7 +54,7 @@
 - Node.js 18+
 - npm
 - **Chave de IA obrigatória** para gerar roteiros: Groq **ou** OpenAI
-- **Chaves Amadeus** para voos e hotéis reais. Sem elas, o roteiro é gerado na mesma, mas as secções de voos/hotéis vêm a `null` com um aviso explícito em `warnings` — não são mostrados dados fictícios.
+- **Token Travelpayouts** para voos reais. Sem ele, o roteiro é gerado na mesma, mas os voos vêm a `null` com um aviso explícito em `warnings` — não são mostrados dados fictícios. A hospedagem vem sempre a `null` com aviso enquanto não houver API de hotéis para parceiros Travelpayouts (Hotellook encerrada a 20/10/2025).
 
 ### Passo a passo
 
@@ -88,10 +88,10 @@ GROQ_API_KEY=
 # OpenAI (alternativa): https://platform.openai.com/api-keys
 # OPENAI_API_KEY=
 
-# Amadeus Travel API (https://developers.amadeus.com/)
-AMADEUS_CLIENT_ID=
-AMADEUS_CLIENT_SECRET=
-# AMADEUS_HOSTNAME=production   # omitir = ambiente de teste da Amadeus
+# Travelpayouts (Aviasales Data API) — voos reais de cache
+# Token em https://www.travelpayouts.com/ (Perfil > API token)
+TRAVELPAYOUTS_TOKEN=
+# TRAVELPAYOUTS_MARKER=   # opcional: marker de afiliado nos links de reserva
 ```
 
 > **Nota:** o frontend liga por omissão a `http://localhost:5000`. Para outra porta/host, defina `VITE_API_URL` em `frontend/.env.local` (ver `frontend/.env.example`).
@@ -116,9 +116,9 @@ RoteirizAI/
 ├── middleware/
 │   └── rateLimit.js            # Rate-limit por IP
 ├── services/
-│   ├── itineraryService.js     # Orquestrador: geocoding + IA + Amadeus
+│   ├── itineraryService.js     # Orquestrador: geocoding + IA + Travelpayouts
 │   ├── openaiService.js        # IA via Groq ou OpenAI (sem fallback fictício)
-│   ├── amadeusService.js       # Voos e hotéis reais via Amadeus
+│   ├── travelpayoutsService.js # Voos reais via Travelpayouts/Aviasales
 │   └── errors.js               # Erros tipados da API
 ├── tests/                      # Testes automatizados do backend
 ├── frontend/                   # Aplicação React (Vite)
@@ -162,15 +162,18 @@ curl -X POST http://localhost:5000/api/travel/plan \
 {
   "summary": "Roteiro: Lisboa → Porto",
   "coordinates": { "lat": 41.1579, "lon": -8.6291, "displayName": "..." },
-  "accommodations": [
-    { "name": "...", "price": { "total": "250.00", "currency": "EUR" },
-      "checkInDate": "2026-03-15", "checkOutDate": "2026-03-18",
-      "room": "...", "boardType": "ROOM_ONLY" }
-  ],
+  "accommodations": null,
   "transports": [
-    { "type": "Avião", "price": { "total": "89.99", "currency": "EUR" },
-      "duration": "1h 5m", "stops": 0, "segments": [ ... ] }
+    { "type": "Avião", "originAirport": "LIS", "destinationAirport": "OPO",
+      "airline": "TP", "flightNumber": "1924",
+      "departureAt": "2026-03-15T08:00:00+00:00",
+      "returnAt": "2026-03-18T19:30:00+00:00",
+      "stops": 0, "duration": "1h 5m",
+      "price": { "total": 42, "currency": "EUR", "perAdult": true, "cabin": "economy" },
+      "foundAt": null, "expiresAt": null,
+      "bookingLink": "https://www.aviasales.com/search/LIS1503OPO18032" }
   ],
+  "flightsPriceNote": "Preços de voos da Travelpayouts/Aviasales: reais, mas de cache...", 
   "practicalInfo": { "weather": "...", "currency": "...", "tips": "..." },
   "itinerary": [{ "day": 1, "activity": "..." }],
   "recommendations": { "restaurants": ["..."], "attractions": ["..."] },
@@ -178,7 +181,7 @@ curl -X POST http://localhost:5000/api/travel/plan \
 }
 ```
 
-`accommodations`/`transports` vêm a `null` (com o motivo em `warnings`) quando as chaves Amadeus faltam ou a consulta falha; vêm como lista vazia quando a Amadeus não tem ofertas para a rota/datas.
+`transports` vem a `null` (com o motivo em `warnings`) quando o token Travelpayouts falta ou a consulta falha; vem como lista vazia quando a cache da Aviasales não tem preços para a rota/datas. `accommodations` vem a `null` com aviso enquanto não houver API de hotéis (Hotellook encerrada a 20/10/2025). Os preços de voos são por adulto em económica; `flightsPriceNote` explica a frescura da cache e cada voo traz `bookingLink` para confirmar o total real.
 
 ### Resposta (erro)
 

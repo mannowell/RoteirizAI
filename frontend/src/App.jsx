@@ -52,7 +52,7 @@ const App = () => {
           RoteirizAI
         </h1>
         <p className="text-sm font-medium text-white/60">
-          Roteiros com IA, voos e hotéis reais via Amadeus
+          Roteiros com IA e voos reais via Travelpayouts/Aviasales
         </p>
       </nav>
 
@@ -229,72 +229,72 @@ const App = () => {
                     <MapComponent coords={results.coordinates} destination={formData.destination} />
                   </div>
 
-                  {/* Hospedagem: ofertas reais da Amadeus ou estado honesto */}
+                  {/* Hospedagem: sem fonte real (Hotellook encerrada) — estado honesto */}
                   <div className="p-8 rounded-3xl glass border border-white/10">
                     <div className="flex items-center gap-2 mb-6 text-purple-400">
                       <Hotel className="w-6 h-6" />
-                      <h3 className="text-xl font-bold">Hospedagem (Amadeus)</h3>
+                      <h3 className="text-xl font-bold">Hospedagem</h3>
                     </div>
-                    {Array.isArray(results.accommodations) && results.accommodations.length > 0 ? (
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                        {results.accommodations.map((hotel, i) => (
-                          <div key={hotel.hotelId || i} className="p-4 rounded-2xl bg-white/5 border border-white/10 hover:border-purple-500/50 transition-all">
-                            <h4 className="font-bold mb-1">{hotel.name}</h4>
-                            <p className="text-lg font-black text-white/90 mb-2">
-                              {hotel.price?.total} {hotel.price?.currency || ''}
-                            </p>
-                            <div className="space-y-1 mb-4 text-[11px] text-white/60">
-                              {hotel.checkInDate && hotel.checkOutDate && (
-                                <p>{hotel.checkInDate} → {hotel.checkOutDate}</p>
-                              )}
-                              {hotel.room && <p>{hotel.room}</p>}
-                              {hotel.boardType && <p>Regime: {hotel.boardType}</p>}
-                            </div>
-                            <button
-                              onClick={() => window.open(`https://www.google.com/search?q=${encodeURIComponent(hotel.name)}+Hotel+${encodeURIComponent(formData.destination)}`, '_blank')}
-                              className="w-full py-2 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold transition-all"
-                            >
-                              Buscar este hotel
-                            </button>
-                          </div>
-                        ))}
-                      </div>
-                    ) : (
-                      <p className="text-sm text-white/50">
-                        {Array.isArray(results.accommodations)
-                          ? 'A Amadeus não devolveu ofertas de hotéis para este destino e datas.'
-                          : 'Hospedagem não consultada. Veja os avisos acima.'}
-                      </p>
-                    )}
+                    <p className="text-sm text-white/50">
+                      Sem fonte real de hotéis de momento: a API de hotéis da
+                      Travelpayouts (Hotellook) foi encerrada a 20/10/2025 e
+                      nenhuma marca de hotéis oferece API aos parceiros
+                      Travelpayouts. Não mostramos hotéis inventados — veja os
+                      avisos acima.
+                    </p>
                   </div>
 
-                  {/* Transporte: ofertas reais de voos da Amadeus */}
+                  {/* Voos: preços reais de cache Travelpayouts/Aviasales */}
                   <div className="p-8 rounded-3xl glass border border-white/10">
                     <div className="flex items-center gap-2 mb-6 text-blue-400">
                       <Plane className="w-6 h-6" />
-                      <h3 className="text-xl font-bold">Voos (Amadeus)</h3>
+                      <h3 className="text-xl font-bold">Voos (Travelpayouts/Aviasales)</h3>
                     </div>
+                    {results.flightsPriceNote && (
+                      <p className="text-xs text-white/50 mb-4">{results.flightsPriceNote}</p>
+                    )}
                     {Array.isArray(results.transports) && results.transports.length > 0 ? (
                       <div className="space-y-4">
                         {results.transports.map((t, i) => (
-                          <div key={i} className="flex items-center justify-between p-4 rounded-2xl bg-white/5 border border-white/10">
+                          <div key={i} className="flex items-center justify-between gap-4 p-4 rounded-2xl bg-white/5 border border-white/10">
                             <div className="flex items-center gap-4">
-                              <div className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center">
+                              <div className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center shrink-0">
                                 <Plane className="w-5 h-5" />
                               </div>
                               <div>
                                 <h4 className="font-bold">
-                                  {(t.segments || []).map((s) => s.from).concat(t.segments?.[t.segments.length - 1]?.to || []).filter(Boolean).join(' → ') || t.type}
+                                  {t.originAirport || t.origin} → {t.destinationAirport || t.destination}
                                 </h4>
                                 <p className="text-xs text-white/40">
-                                  {t.stops === 0 ? 'Direto' : `${t.stops} escala(s)`}
-                                  {t.segments?.[0]?.carrier ? ` · ${t.segments[0].carrier} ${t.segments[0].flightNumber || ''}` : ''}
+                                  {t.stops === 0 ? 'Direto' : t.stops != null ? `${t.stops} escala(s)` : ''}
+                                  {t.airline ? ` · ${t.airline} ${t.flightNumber || ''}` : ''}
+                                  {t.duration ? ` · ${t.duration} de viagem` : ''}
                                 </p>
+                                <p className="text-xs text-white/40">
+                                  {t.departureAt ? `Ida: ${t.departureAt.slice(0, 16).replace('T', ' ')}` : ''}
+                                  {t.returnAt ? ` · Volta: ${t.returnAt.slice(0, 16).replace('T', ' ')}` : ''}
+                                </p>
+                                {(t.foundAt || t.expiresAt) && (
+                                  <p className="text-[11px] text-white/30">
+                                    {t.foundAt ? `Preço encontrado em ${t.foundAt.slice(0, 16).replace('T', ' ')}` : ''}
+                                    {t.expiresAt ? ` · expira aprox. ${t.expiresAt.slice(0, 16).replace('T', ' ')}` : ''}
+                                  </p>
+                                )}
                               </div>
                             </div>
-                            <div className="text-right">
+                            <div className="text-right shrink-0">
                               <p className="font-bold">{t.price?.total} {t.price?.currency || ''}</p>
-                              <p className="text-xs text-white/40">{t.duration} de viagem</p>
+                              <p className="text-xs text-white/40">por adulto, económica</p>
+                              {t.bookingLink && (
+                                <a
+                                  href={t.bookingLink}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="inline-block mt-2 px-3 py-1.5 rounded-lg bg-blue-600/80 hover:bg-blue-500 text-xs font-bold transition-all"
+                                >
+                                  Ver total e reservar
+                                </a>
+                              )}
                             </div>
                           </div>
                         ))}
@@ -302,7 +302,7 @@ const App = () => {
                     ) : (
                       <p className="text-sm text-white/50">
                         {Array.isArray(results.transports)
-                          ? 'A Amadeus não devolveu ofertas de voos para esta rota e data.'
+                          ? 'A Travelpayouts/Aviasales não devolveu preços de voos em cache para esta rota e datas.'
                           : 'Voos não consultados. Veja os avisos acima.'}
                       </p>
                     )}

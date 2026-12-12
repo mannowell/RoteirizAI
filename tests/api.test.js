@@ -8,8 +8,8 @@ const assert = require('node:assert/strict');
 for (const name of [
   'GROQ_API_KEY',
   'OPENAI_API_KEY',
-  'AMADEUS_CLIENT_ID',
-  'AMADEUS_CLIENT_SECRET',
+  'TRAVELPAYOUTS_TOKEN',
+  'TRAVELPAYOUTS_MARKER',
 ]) {
   delete process.env[name];
 }
