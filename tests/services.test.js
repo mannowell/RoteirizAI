@@ -143,8 +143,6 @@ test('formatDurationMinutes converte minutos da Travelpayouts', () => {
   assert.equal(travelpayoutsService.formatDurationMinutes(undefined), null);
 });
 
-test('aviso de hotéis explica o encerramento da Hotellook, sem inventar fonte', () => {
-  assert.match(travelpayoutsService.HOTELS_WARNING, /Hotellook/);
-  assert.match(travelpayoutsService.HOTELS_WARNING, /20\/10\/2025/);
+test('nota de preços de voos explica a cache de 48h', () => {
   assert.match(travelpayoutsService.PRICE_NOTE, /48h/);
 });

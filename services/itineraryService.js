@@ -3,6 +3,7 @@
 const axios = require('axios');
 const openaiService = require('./openaiService');
 const travelpayoutsService = require('./travelpayoutsService');
+const hotelsService = require('./hotelsService');
 const { AppError } = require('./errors');
 
 // Geocodificação Nominatim (OpenStreetMap): API real, sem chave.
@@ -49,11 +50,35 @@ const generateFullPlan = async (tripDetails) => {
 
   const aiData = await openaiService.generateItinerary(tripDetails);
 
-  // Hospedagem: sem fonte real disponível (a API de hotéis da
-  // Travelpayouts, Hotellook, foi encerrada a 20/10/2025) — fica a null
-  // com o motivo em warnings, nunca inventada.
-  const accommodations = null;
-  warnings.push(travelpayoutsService.HOTELS_WARNING);
+  // Hospedagem real via SerpApi (Google Hotels). Sem chave, fica a null
+  // com o motivo em warnings — nunca inventada. (A antiga fonte, a
+  // Hotellook da Travelpayouts, foi encerrada a 20/10/2025.)
+  let accommodations = null;
+  let hotelsPriceNote = null;
+  if (!hotelsService.isConfigured()) {
+    warnings.push(hotelsService.MISSING_KEY_WARNING);
+  } else {
+    try {
+      accommodations = await hotelsService.getHotelOffers(destination, {
+        checkInDate: startDate,
+        checkOutDate: endDate,
+        people,
+      });
+      hotelsPriceNote = hotelsService.PRICE_NOTE;
+      if (people > hotelsService.MAX_ADULTS) {
+        warnings.push(
+          `Hospedagem consultada para ${hotelsService.MAX_ADULTS} adultos (limite da consulta Google Hotels via SerpApi); o grupo pedido tem ${people} pessoas — confirme quartos/total no link.`
+        );
+      }
+      if (accommodations.length === 0) {
+        warnings.push(
+          'O Google Hotels (via SerpApi) não devolveu hospedagem com preço para este destino e datas.'
+        );
+      }
+    } catch (error) {
+      warnings.push(error.message);
+    }
+  }
 
   let transports = null;
   let flightsPriceNote = null;
@@ -99,6 +124,7 @@ const generateFullPlan = async (tripDetails) => {
     summary: `Roteiro: ${origin} → ${destination}`,
     coordinates,
     accommodations,
+    hotelsPriceNote,
     transports,
     flightsPriceNote,
     practicalInfo: aiData.practicalInfo,

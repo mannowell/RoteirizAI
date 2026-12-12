@@ -12,11 +12,8 @@ const { AppError, hasRealValue } = require('./errors');
 // são inventados preços, ratings ou ofertas.
 //
 // Hotéis: a API de hotéis da Travelpayouts era a Hotellook, encerrada a
-// 20/10/2025; atualmente nenhuma marca de hotéis oferece API aos parceiros
-// Travelpayouts. Por isso a hospedagem fica a null com um aviso honesto —
-// sem alternativa fictícia.
-const HOTELS_WARNING =
-  'Hospedagem não consultada: a API de hotéis da Travelpayouts (Hotellook) foi encerrada a 20/10/2025 e, de momento, nenhuma marca de hotéis oferece API aos parceiros Travelpayouts. Sem fonte real, não mostramos hotéis inventados.';
+// 20/10/2025. A hospedagem real vem de outro serviço — ver
+// services/hotelsService.js (SerpApi/Google Hotels).
 
 const PRICE_NOTE =
   'Preços de voos da Travelpayouts/Aviasales: reais, mas de cache de pesquisas recentes (bilhetes mais baratos encontrados nas últimas 48h; dados guardados até 7 dias). Preço por adulto em classe económica — confirme o total real para o número de pessoas no link de reserva.';
@@ -200,6 +197,5 @@ module.exports = {
   mapFlightOffers,
   buildBookingLink,
   formatDurationMinutes,
-  HOTELS_WARNING,
   PRICE_NOTE,
 };

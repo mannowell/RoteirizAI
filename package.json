@@ -7,7 +7,7 @@
     "express": "^4.18.2",
     "openai": "^6.27.0"
   },
-  "description": "Backend do RoteirizAI: roteiros de viagem com IA (Groq/OpenAI), voos reais via Travelpayouts/Aviasales e geocodificação Nominatim. Sem modo demo nem dados fictícios.",
+  "description": "Backend do RoteirizAI: roteiros de viagem com IA (Groq/OpenAI), voos reais via Travelpayouts/Aviasales, hotéis reais via SerpApi/Google Hotels e geocodificação Nominatim. Sem modo demo nem dados fictícios.",
   "devDependencies": {
     "concurrently": "^9.2.1"
   },

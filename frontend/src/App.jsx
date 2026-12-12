@@ -52,7 +52,7 @@ const App = () => {
           RoteirizAI
         </h1>
         <p className="text-sm font-medium text-white/60">
-          Roteiros com IA e voos reais via Travelpayouts/Aviasales
+          Roteiros com IA, voos reais (Travelpayouts/Aviasales) e hotéis reais (Google Hotels via SerpApi)
         </p>
       </nav>
 
@@ -229,19 +229,68 @@ const App = () => {
                     <MapComponent coords={results.coordinates} destination={formData.destination} />
                   </div>
 
-                  {/* Hospedagem: sem fonte real (Hotellook encerrada) — estado honesto */}
+                  {/* Hospedagem real: Google Hotels via SerpApi */}
                   <div className="p-8 rounded-3xl glass border border-white/10">
                     <div className="flex items-center gap-2 mb-6 text-purple-400">
                       <Hotel className="w-6 h-6" />
-                      <h3 className="text-xl font-bold">Hospedagem</h3>
+                      <h3 className="text-xl font-bold">Hospedagem (Google Hotels via SerpApi)</h3>
                     </div>
-                    <p className="text-sm text-white/50">
-                      Sem fonte real de hotéis de momento: a API de hotéis da
-                      Travelpayouts (Hotellook) foi encerrada a 20/10/2025 e
-                      nenhuma marca de hotéis oferece API aos parceiros
-                      Travelpayouts. Não mostramos hotéis inventados — veja os
-                      avisos acima.
-                    </p>
+                    {results.hotelsPriceNote && (
+                      <p className="text-xs text-white/50 mb-4">{results.hotelsPriceNote}</p>
+                    )}
+                    {Array.isArray(results.accommodations) && results.accommodations.length > 0 ? (
+                      <div className="space-y-4">
+                        {results.accommodations.map((h, i) => (
+                          <div key={i} className="flex items-center justify-between gap-4 p-4 rounded-2xl bg-white/5 border border-white/10">
+                            <div className="flex items-center gap-4 min-w-0">
+                              {h.image ? (
+                                <img src={h.image} alt="" className="w-16 h-16 rounded-xl object-cover shrink-0" loading="lazy" />
+                              ) : (
+                                <div className="w-16 h-16 rounded-xl bg-white/5 flex items-center justify-center shrink-0">
+                                  <Hotel className="w-6 h-6" />
+                                </div>
+                              )}
+                              <div className="min-w-0">
+                                <h4 className="font-bold truncate">{h.name}</h4>
+                                <p className="text-xs text-white/40">
+                                  {h.hotelClass ? `${h.hotelClass} estrelas` : ''}
+                                  {h.rating ? `${h.hotelClass ? ' · ' : ''}Avaliação ${h.rating}` : ''}
+                                  {h.reviews ? ` (${h.reviews} comentários)` : ''}
+                                </p>
+                                {Array.isArray(h.amenities) && h.amenities.length > 0 && (
+                                  <p className="text-xs text-white/40 truncate">{h.amenities.join(' · ')}</p>
+                                )}
+                              </div>
+                            </div>
+                            <div className="text-right shrink-0">
+                              {h.totalPrice && (
+                                <p className="font-bold">{h.totalPrice.amount} {h.totalPrice.currency}</p>
+                              )}
+                              <p className="text-xs text-white/40">
+                                {h.totalPrice && h.nights ? `total ${h.nights} noite(s)` : ''}
+                                {h.pricePerNight ? `${h.totalPrice ? ' · ' : ''}${h.pricePerNight.amount} ${h.pricePerNight.currency}/noite` : ''}
+                              </p>
+                              {h.link && (
+                                <a
+                                  href={h.link}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="inline-block mt-2 px-3 py-1.5 rounded-lg bg-purple-600/80 hover:bg-purple-500 text-xs font-bold transition-all"
+                                >
+                                  Ver no Google Hotels
+                                </a>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-sm text-white/50">
+                        {Array.isArray(results.accommodations)
+                          ? 'O Google Hotels (via SerpApi) não devolveu hospedagem com preço para este destino e datas.'
+                          : 'Hospedagem não consultada. Veja os avisos acima.'}
+                      </p>
+                    )}
                   </div>
 
                   {/* Voos: preços reais de cache Travelpayouts/Aviasales */}

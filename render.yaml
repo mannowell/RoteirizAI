@@ -1,0 +1,60 @@
+# Blueprint do Render — deploy gratuito do RoteirizAI (backend + frontend).
+#
+# Como usar (passos completos no README, secção "Deploy gratuito"):
+#   Render Dashboard > New > Blueprint > ligar este repositório.
+# O Render cria os dois serviços abaixo. As variáveis com `sync: false`
+# são pedidas no dashboard e NUNCA ficam no git.
+#
+# Limites do plano Free (verificados em 12/12/2026): o web service
+# adormece após 15 min sem tráfego e demora ~1 min a acordar;
+# 750 horas de instância/mês por workspace; 512 MB RAM; 5 GB de
+# largura de banda/mês; 500 minutos de build/mês. O site estático
+# não adormece. Sem cartão para começar.
+services:
+  # Backend Express (API). A porta vem da variável PORT do Render.
+  - type: web
+    name: roteirizai-api
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      # Origem do frontend publicado, ex.: https://roteirizai-web.onrender.com
+      # (sem barra final; várias origens separadas por vírgula)
+      - key: CORS_ORIGIN
+        sync: false
+      # IA — uma das duas é obrigatória (Groq preferida)
+      - key: GROQ_API_KEY
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      # Voos reais (Travelpayouts/Aviasales)
+      - key: TRAVELPAYOUTS_TOKEN
+        sync: false
+      - key: TRAVELPAYOUTS_MARKER
+        sync: false
+      # Hotéis reais (SerpApi/Google Hotels, plano Free)
+      - key: HOTELS_API_KEY
+        sync: false
+
+  # Frontend React/Vite como site estático (CDN, não adormece).
+  - type: web
+    name: roteirizai-web
+    runtime: static
+    region: frankfurt
+    buildCommand: cd frontend && npm ci && npm run build
+    staticPublishPath: ./frontend/dist
+    envVars:
+      # URL pública do backend, ex.: https://roteirizai-api.onrender.com
+      # É embutida no build: depois de a definir/alterar, é preciso
+      # fazer novo deploy (Manual Deploy) do frontend.
+      - key: VITE_API_URL
+        sync: false
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
